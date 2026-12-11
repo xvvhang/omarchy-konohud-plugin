@@ -12,7 +12,7 @@ omarchy plugin add https://github.com/xvvhang/omarchy-konohud-plugin --enable
 
 ## Modules
 
-- **Workspaces**: Monitor-local workspace numbers and special overlay indicators (active workspace emphasized).
+- **Workspaces**: Mirrors built-in `omarchy.workspaces` (slots 1–5 plus occupied and guest workspaces, active slot rendered as its layout glyph, empty inactive slots at 50% opacity).
 - **Date & Time**: Localized date and time following Omarchy's active language.
 - **Weather**: Current weather icon and temperature using `~/.local/state/omarchy/settings/weather.json`, Omarchy Geo, Open-Meteo, and wttr.in.
 - **Nightlight**: Appears when Hyprsunset nightlight is active (`hyprctl hyprsunset temperature`).

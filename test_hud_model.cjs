@@ -61,37 +61,45 @@ assert.deepEqual(
   ["workspace", "weather", "date", "nightlight", "silent", "caffeine"]
 );
 
-// ---- Workspace simple-number policy ----
-assert.equal(HudModel.workspaceKind("1"), "regular");
-assert.equal(HudModel.workspaceKind("special:scratchpad"), "overlay");
-assert.equal(HudModel.workspaceKind("special:minimized"), "minimized");
-assert.equal(HudModel.workspaceKind("special:screensaver"), "internal");
+// ---- Workspace policy (matching built-in omarchy.workspaces) ----
+assert.equal(HudModel.modeGlyph("dwindle"), "\u{f14fb}");
+assert.equal(HudModel.modeGlyph("scrolling"), "\u{f0765}");
+assert.equal(HudModel.modeGlyph("floating"), "\u{f0536}");
+assert.equal(HudModel.normalizeWorkspaceMode(" floating \n"), "floating");
+assert.equal(HudModel.normalizeWorkspaceMode("invalid"), "");
 
-assert.equal(HudModel.workspaceLabel({ id: 1, name: "1" }, 0), "1");
-assert.equal(HudModel.workspaceLabel({ id: 10, name: "10" }, 0), "0");
-assert.equal(HudModel.workspaceLabel({ id: 12, name: "12" }, 1), "2");
-assert.equal(HudModel.workspaceLabel({ id: -98, name: "special:scratchpad" }, 0), "S");
-assert.equal(HudModel.workspaceLabel({ id: -97, name: "special:qconsole" }, 0), ">_");
-
-assert.equal(HudModel.isWorkspaceViewed({ id: 2, name: "2" }, 2, ""), true);
-assert.equal(HudModel.isWorkspaceViewed({ id: 2, name: "2" }, 2, "special:qconsole"), false);
-assert.equal(HudModel.isWorkspaceViewed({ id: -97, name: "special:qconsole" }, 2, "special:qconsole"), true);
-
-const partitioned = HudModel.partitionWorkspaces(
+const built = HudModel.buildWorkspaces(
   [
     { id: 1, name: "1", monitorName: "DP-1", windows: [{}] },
-    { id: 3, name: "3", monitorName: "DP-1", windows: [] },
-    { id: 11, name: "11", monitorName: "DP-2", windows: [{}] },
+    { id: 10, name: "10", monitorName: "DP-1", windows: [{}] },
+    { id: 12, name: "12", monitorName: "DP-1", windows: [{}] },
+    { id: 21, name: "21", monitorName: "DP-2", windows: [{}] },
     { id: -99, name: "special:minimized", monitorName: "DP-1", windows: [{}] },
     { id: -98, name: "special:scratchpad", monitorName: "", windows: [{}] },
   ],
   "DP-1",
   0,
-  3,
-  [{ name: "DP-1", activeWorkspace: { id: 3 } }]
+  3
 );
-assert.deepEqual(partitioned.regular.map((w) => w.id), [1, 3]);
-assert.deepEqual(partitioned.overlays.map((w) => w.name), ["special:scratchpad"]);
+assert.deepEqual(
+  built.map((w) => ({
+    id: w.id,
+    label: w.label,
+    occupied: w.occupied,
+    shown: w.shown,
+    isGuest: w.isGuest,
+    firstGuest: w.firstGuest,
+  })),
+  [
+    { id: 1, label: "1", occupied: true, shown: false, isGuest: false, firstGuest: false },
+    { id: 2, label: "2", occupied: false, shown: false, isGuest: false, firstGuest: false },
+    { id: 3, label: "3", occupied: false, shown: true, isGuest: false, firstGuest: false },
+    { id: 4, label: "4", occupied: false, shown: false, isGuest: false, firstGuest: false },
+    { id: 5, label: "5", occupied: false, shown: false, isGuest: false, firstGuest: false },
+    { id: 10, label: "0", occupied: true, shown: false, isGuest: false, firstGuest: false },
+    { id: 12, label: "2", occupied: true, shown: false, isGuest: true, firstGuest: true },
+  ]
+);
 
 assert.deepEqual(
   HudModel.parseMonitorBlocks("0\tDP-1\t1\n1\tHDMI-A-1\t11\n"),
@@ -200,6 +208,9 @@ assert.ok(!overlayQml.includes("border.width"));
 assert.ok(!overlayQml.includes("border.color"));
 assert.ok(!overlayQml.includes("dividerRect"));
 assert.ok(!overlayQml.includes("showDivider"));
+assert.ok(overlayQml.includes("firstGuest"));
+assert.ok(overlayQml.includes("workspaceModeGlyph"));
+assert.ok(overlayQml.includes("(occupied || shown) ? 1.0 : 0.5"));
 assert.ok(panelQml.includes("Commons.Color.popups.text"));
 assert.ok(panelQml.includes("KeyboardPanel"));
 

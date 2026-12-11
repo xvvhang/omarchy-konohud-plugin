@@ -72,84 +72,72 @@ function moveItem(order, id, delta) {
   return list
 }
 
-// ---- Workspace policy (simple numbers + overlays) ----
+// ---- Workspace policy (matching built-in omarchy.workspaces) ----
 
-function workspaceKind(name) {
-  var s = String(name || "")
-  if (s === "special:minimized") return "minimized"
-  if (s === "special:screensaver") return "internal"
-  if (s.indexOf("special:") === 0) return "overlay"
-  return "regular"
-}
+var WORKSPACE_SLOTS = 10
 
 function workspaceSlot(id) {
-  return (Number(id) - 1) % 10 + 1
+  return (Number(id) - 1) % WORKSPACE_SLOTS + 1
 }
 
 function workspaceBlock(id) {
-  return Math.floor((Number(id) - 1) / 10)
+  return Math.floor((Number(id) - 1) / WORKSPACE_SLOTS)
 }
 
-function isWorkspaceViewed(workspace, activeId, activeSpecial) {
-  if (!workspace) return false
-  var type = workspaceKind(workspace.name)
-  if (type === "regular") return !activeSpecial && workspace.id === activeId
-  return type === "overlay" && workspace.name === activeSpecial
-}
-
-function workspaceIcon(name) {
-  if (name === "special:scratchpad") return "\u{f014c}"
-  if (name === "special:qconsole") return "\uf489"
-  if (workspaceKind(name) === "overlay") return "\u{f10ac}"
+function normalizeWorkspaceMode(raw) {
+  var mode = String(raw || "").replace(/^\s+|\s+$/g, "")
+  if (mode === "dwindle" || mode === "scrolling" || mode === "floating") return mode
   return ""
 }
 
-function workspaceLabel(workspace, localBlock) {
-  if (!workspace) return ""
-  if (workspace.name === "special:scratchpad") return "S"
-  if (workspace.name === "special:qconsole") return ">_"
-  if (workspaceKind(workspace.name) === "overlay") return String(workspace.name).slice(8)
-  if (workspace.id > 0 && /^\d+$/.test(String(workspace.name)) && workspaceBlock(workspace.id) === localBlock) {
-    var slot = workspaceSlot(workspace.id)
-    return slot === 10 ? "0" : String(slot)
-  }
-  return String(workspace.name || workspace.id)
+function modeGlyph(mode) {
+  if (mode === "scrolling") return "\u{f0765}"
+  if (mode === "floating") return "\u{f0536}"
+  return "\u{f14fb}"
 }
 
-function partitionWorkspaces(workspaces, monitorName, localBlock, activeId, monitors) {
-  var regular = []
-  var overlays = []
+function buildWorkspaces(workspaces, monitorName, localBlock, activeWorkspaceId) {
+  var base = Number(localBlock) * WORKSPACE_SLOTS
+  var ids = [base + 1, base + 2, base + 3, base + 4, base + 5]
+  var guests = []
+  var byId = {}
   var list = Array.isArray(workspaces) ? workspaces : []
-  var monList = Array.isArray(monitors) ? monitors : []
+
   for (var i = 0; i < list.length; i++) {
     var ws = list[i]
     if (!ws) continue
-    var type = workspaceKind(ws.name)
-    var occupied = (ws.windows || []).length > 0
-    if (type === "regular") {
-      var local = ws.monitorName ? ws.monitorName === monitorName
-        : (ws.id > 0 && workspaceBlock(ws.id) === localBlock)
-      if ((local && occupied) || ws.id === activeId) regular.push(ws)
-    } else if (type === "overlay") {
-      var openHere = false
-      var openElsewhere = false
-      for (var j = 0; j < monList.length; j++) {
-        var m = monList[j]
-        if (m && m.specialWorkspace && m.specialWorkspace.name === ws.name) {
-          if (m.name === monitorName) openHere = true
-          else openElsewhere = true
-        }
-      }
-      if (openHere || (occupied && !openElsewhere)) overlays.push(ws)
+    var id = Number(ws.id)
+    if (!isFinite(id) || id <= 0) continue
+    byId[id] = ws
+    if (workspaceBlock(id) === localBlock) {
+      if (ids.indexOf(id) === -1) ids.push(id)
+    } else if (ws.monitorName === monitorName) {
+      if (guests.indexOf(id) === -1) guests.push(id)
     }
   }
-  regular.sort(function(a, b) {
-    if ((a.id > 0) !== (b.id > 0)) return a.id > 0 ? -1 : 1
-    return a.id > 0 ? a.id - b.id : String(a.name).localeCompare(String(b.name))
-  })
-  function priority(ws) { return ws.name === "special:scratchpad" ? 0 : ws.name === "special:qconsole" ? 1 : 2 }
-  overlays.sort(function(a, b) { return priority(a) - priority(b) || String(a.name).localeCompare(String(b.name)) })
-  return { regular: regular, overlays: overlays }
+
+  ids.sort(function(left, right) { return left - right })
+  guests.sort(function(left, right) { return left - right })
+  var all = ids.concat(guests)
+
+  var result = []
+  for (var j = 0; j < all.length; j++) {
+    var wid = all[j]
+    var entry = byId[wid] || null
+    var slot = workspaceSlot(wid)
+    var isGuest = workspaceBlock(wid) !== localBlock
+    var firstGuest = isGuest && j > 0 && workspaceBlock(all[j - 1]) === localBlock
+    result.push({
+      id: wid,
+      slot: slot,
+      label: slot === WORKSPACE_SLOTS ? "0" : String(slot),
+      occupied: entry !== null && Array.isArray(entry.windows) && entry.windows.length > 0,
+      shown: activeWorkspaceId > 0 && wid === activeWorkspaceId,
+      isGuest: isGuest,
+      firstGuest: firstGuest
+    })
+  }
+  return result
 }
 
 function parseMonitorBlocks(text) {
@@ -441,13 +429,12 @@ if (typeof module !== "undefined") {
     orderedEnabledItems: orderedEnabledItems,
     toggleItem: toggleItem,
     moveItem: moveItem,
-    workspaceKind: workspaceKind,
+    WORKSPACE_SLOTS: WORKSPACE_SLOTS,
     workspaceSlot: workspaceSlot,
     workspaceBlock: workspaceBlock,
-    isWorkspaceViewed: isWorkspaceViewed,
-    workspaceIcon: workspaceIcon,
-    workspaceLabel: workspaceLabel,
-    partitionWorkspaces: partitionWorkspaces,
+    normalizeWorkspaceMode: normalizeWorkspaceMode,
+    modeGlyph: modeGlyph,
+    buildWorkspaces: buildWorkspaces,
     parseMonitorBlocks: parseMonitorBlocks,
     parseNightlightTemperature: parseNightlightTemperature,
     isNightlightFromOutput: isNightlightFromOutput,

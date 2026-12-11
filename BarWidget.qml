@@ -94,7 +94,7 @@ BarWidget {
     directory: Qt.resolvedUrl("i18n")
   }
 
-  // ---- Workspace state (simple numbers + overlays) ----
+  // ---- Workspace state (matching built-in omarchy.workspaces) ----
   readonly property var monitor: {
     var window = root.QsWindow.window
     return window && window.screen ? Hyprland.monitorFor(window.screen) : Hyprland.focusedMonitor
@@ -107,22 +107,59 @@ BarWidget {
   readonly property var currentMonitor: monitors.find(function(m) { return m.name === root.monitorName }) || ({})
   readonly property int activeWorkspaceId: currentMonitor.activeWorkspace ? currentMonitor.activeWorkspace.id
     : (monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0)
-  readonly property string activeSpecial: currentMonitor.specialWorkspace ? currentMonitor.specialWorkspace.name : ""
   readonly property int block: blocks[monitorName] !== undefined ? blocks[monitorName]
     : (activeWorkspaceId > 0 ? HudModel.workspaceBlock(activeWorkspaceId) : 0)
   readonly property var workspaceSnapshot: Hyprland.workspaces.values.map(function(ws) {
     return { id: ws.id, name: ws.name, monitorName: ws.monitor ? ws.monitor.name : "", windows: ws.toplevels.values }
   })
-  readonly property var workspaceGroups: HudModel.partitionWorkspaces(workspaceSnapshot, monitorName, block, activeWorkspaceId, monitors)
-  readonly property var hudWorkspaces: workspaceGroups.regular.concat(workspaceGroups.overlays)
+  readonly property var hudWorkspaces: HudModel.buildWorkspaces(workspaceSnapshot, monitorName, block, activeWorkspaceId)
 
-  function workspaceLabel(ws) { return HudModel.workspaceLabel(ws, block) }
-  function workspaceIcon(ws) { return HudModel.workspaceIcon(ws.name) }
-  function isWorkspaceViewed(ws) { return HudModel.isWorkspaceViewed(ws, activeWorkspaceId, activeSpecial) }
+  property string activeMode: "dwindle"
+  property var modeCache: ({})
+  property int modeGeneration: 0
+  property int modeProcWorkspace: -1
+  property int modeProcGeneration: 0
+  property bool modeStale: false
+  readonly property string workspaceModeGlyph: HudModel.modeGlyph(activeMode)
+
+  function workspaceLabel(entry) {
+    if (!entry) return ""
+    return entry.shown ? workspaceModeGlyph : String(entry.label || "")
+  }
 
   function refreshWorkspaces() {
     if (!isItemEnabled("workspace")) return
     monitorRefresh.restart()
+  }
+
+  function showActiveMode() {
+    if (!isItemEnabled("workspace") || activeWorkspaceId <= 0) return
+    var cached = modeCache[activeWorkspaceId]
+    if (cached !== undefined) activeMode = cached
+    else readMode()
+  }
+
+  function readMode() {
+    if (!isItemEnabled("workspace")) return
+    if (modeProc.running) {
+      modeStale = true
+      return
+    }
+    var id = activeWorkspaceId
+    if (id <= 0) return
+    modeProcWorkspace = id
+    modeProcGeneration = modeGeneration
+    modeProc.command = ["omarchy-hyprland-workspace-layout-current", String(id)]
+    modeProc.running = true
+  }
+
+  function refreshWorkspaceMode(clearCache) {
+    if (!isItemEnabled("workspace")) return
+    if (clearCache) {
+      modeCache = ({})
+      modeGeneration++
+    }
+    readMode()
   }
 
   FileView {
@@ -141,6 +178,41 @@ BarWidget {
     onFileChanged: reload()
     onLoaded: root.blocksFallback = HudModel.parseMonitorBlocks(text())
     onLoadFailed: root.blocksFallback = ({})
+  }
+
+  FileView {
+    path: root.stateHome + "/omarchy/workspace-layouts"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: if (root.isItemEnabled("workspace")) root.refreshWorkspaceMode(true)
+  }
+
+  FileView {
+    path: root.activeWorkspaceId > 0 ? root.stateHome + "/omarchy/workspace-layouts/" + root.activeWorkspaceId + ".lua" : ""
+    watchChanges: true
+    printErrors: false
+    onFileChanged: if (root.isItemEnabled("workspace")) root.refreshWorkspaceMode(true)
+  }
+
+  TimedProcess {
+    id: modeProc
+    timeoutMs: 4000
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var mode = HudModel.normalizeWorkspaceMode(text)
+        if (!mode || root.modeProcGeneration !== root.modeGeneration) return
+        var next = Object.assign({}, root.modeCache)
+        next[root.modeProcWorkspace] = mode
+        root.modeCache = next
+        if (root.modeProcWorkspace === root.activeWorkspaceId) root.activeMode = mode
+      }
+    }
+    onExited: function() {
+      if (!root.modeStale) return
+      root.modeStale = false
+      Qt.callLater(root.showActiveMode)
+    }
   }
 
   Timer {
@@ -181,6 +253,7 @@ BarWidget {
     function onRawEvent(event) {
       if (!root.isItemEnabled("workspace")) return
       var name = event ? String(event.name) : ""
+      if (name === "configreloaded") root.refreshWorkspaceMode(true)
       if (name.indexOf("activespecial") === 0 || name.indexOf("focusedmon") === 0 || name.indexOf("monitor") === 0
           || name === "workspacev2" || name === "moveworkspacev2" || name === "changeworkspaceid" || name === "configreloaded") {
         root.refreshWorkspaces()
@@ -490,7 +563,10 @@ BarWidget {
   readonly property bool hudVisible: hudActive && visibleHudItems.length > 0
 
   function refreshAll() {
-    if (isItemEnabled("workspace")) refreshWorkspaces()
+    if (isItemEnabled("workspace")) {
+      refreshWorkspaces()
+      refreshWorkspaceMode(true)
+    }
     if (isItemEnabled("date")) syncClock()
     if (isItemEnabled("weather")) refreshWeather()
     if (isItemEnabled("nightlight")) refreshNightlight()
@@ -504,7 +580,10 @@ BarWidget {
       if (isItemEnabled("nightlight")) refreshNightlight()
       if (isItemEnabled("silent")) refreshSilent()
       if (isItemEnabled("caffeine")) refreshCaffeine()
-      if (isItemEnabled("workspace")) refreshWorkspaces()
+      if (isItemEnabled("workspace")) {
+        refreshWorkspaces()
+        refreshWorkspaceMode(true)
+      }
     } else {
       clockTimer.stop()
     }
@@ -522,10 +601,17 @@ BarWidget {
     if (needsLiveUpdates) refreshAll()
   }
 
-  onMonitorNameChanged: if (isItemEnabled("workspace")) Qt.callLater(refreshWorkspaces)
+  onActiveWorkspaceIdChanged: if (isItemEnabled("workspace")) showActiveMode()
+  onMonitorNameChanged: if (isItemEnabled("workspace")) {
+    Qt.callLater(refreshWorkspaces)
+    showActiveMode()
+  }
 
   Component.onCompleted: {
-    if (isItemEnabled("workspace")) refreshWorkspaces()
+    if (isItemEnabled("workspace")) {
+      refreshWorkspaces()
+      refreshWorkspaceMode(true)
+    }
     if (isItemEnabled("date")) syncClock()
     if (isItemEnabled("weather") && hudEnabled) refreshWeather()
     if (isItemEnabled("nightlight")) refreshNightlight()
@@ -549,6 +635,8 @@ BarWidget {
         orderedEnabled: root.orderedEnabled,
         visibleHudItems: root.visibleHudItems,
         workspaceCount: root.hudWorkspaces.length,
+        activeMode: root.activeMode,
+        workspaceModeGlyph: root.workspaceModeGlyph,
         dateText: root.dateDisplayText,
         weather: { icon: root.weatherIcon, temp: root.weatherTempText, available: root.weatherAvailable },
         nightlight: root.nightlightActive,

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "konochi.konohud",
   "name": "Konohud",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "alec",
   "license": "MIT",
   "description": "Configurable hidden-bar floating HUD for workspaces, date, weather, nightlight, silent mode, and caffeine",

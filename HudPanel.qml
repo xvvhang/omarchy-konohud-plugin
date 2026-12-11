@@ -55,7 +55,7 @@ Panel {
       if (list.length === 0) return strings.t("state.none")
       var parts = []
       for (var i = 0; i < list.length; i++) parts.push(hostWidget.workspaceLabel(list[i]))
-      return parts.join(" · ")
+      return parts.join(" ")
     }
     if (id === "date") return hostWidget.dateDisplayText || ""
     if (id === "weather") {

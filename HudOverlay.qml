@@ -132,8 +132,8 @@ PanelWindow {
     GridLayout {
       id: wsList
       columns: hud.vertical ? 1 : Math.max(1, hud.workspaces.length)
-      columnSpacing: hud.vertical ? 0 : Style.spacing.md
-      rowSpacing: hud.vertical ? Style.spacing.md : 0
+      columnSpacing: hud.vertical ? 0 : Style.space(1)
+      rowSpacing: hud.vertical ? Style.space(2) : 0
 
       Repeater {
         model: hud.workspaces
@@ -142,10 +142,10 @@ PanelWindow {
           id: wsEntry
           required property var modelData
 
-          readonly property bool viewed: hud.hostWidget.isWorkspaceViewed(modelData)
-          readonly property string label: hud.hostWidget.workspaceLabel(modelData)
-          readonly property string glyph: hud.hostWidget.workspaceIcon(modelData)
-          readonly property real indicatorOpacity: viewed ? 1 : 0.4
+          readonly property bool shown: modelData.shown === true
+          readonly property bool occupied: modelData.occupied === true
+          readonly property bool firstGuest: modelData.firstGuest === true
+          readonly property real indicatorOpacity: (occupied || shown) ? 1.0 : 0.5
 
           opacity: indicatorOpacity
           Behavior on opacity {
@@ -155,40 +155,29 @@ PanelWindow {
             }
           }
 
-          implicitWidth: glyph !== "" ? Style.bar.iconCanvas
-            : Math.max(Style.space(12), Math.min(wsLabelText.implicitWidth, Style.space(hud.vertical ? 24 : 90)))
-          implicitHeight: Math.max(wsLabelText.implicitHeight, Style.bar.iconCanvas)
+          implicitWidth: Style.space(20)
+          implicitHeight: hud.vertical ? Style.space(20) : Math.max(wsLabelText.implicitHeight, Style.bar.iconCanvas)
           Layout.minimumWidth: implicitWidth
           Layout.preferredWidth: implicitWidth
           Layout.maximumWidth: implicitWidth
+          Layout.minimumHeight: implicitHeight
+          Layout.preferredHeight: implicitHeight
+          Layout.maximumHeight: implicitHeight
+          Layout.leftMargin: firstGuest && !hud.vertical ? Style.space(6) : 0
+          Layout.topMargin: firstGuest && hud.vertical ? Style.space(6) : 0
           Layout.alignment: Qt.AlignCenter
 
           Text {
             id: wsLabelText
-            anchors.fill: parent
-            visible: wsEntry.glyph === "" && wsEntry.label !== ""
+            anchors.centerIn: parent
             textFormat: Text.PlainText
-            text: wsEntry.label
+            text: wsEntry.shown ? hud.hostWidget.workspaceModeGlyph : String(wsEntry.modelData.label || "")
             color: hud.foreground
             font.family: hud.fontFamily
             font.pixelSize: hud.fontSize
-            font.bold: wsEntry.viewed
             renderType: Text.NativeRendering
-            elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-          }
-
-          OpticalGlyph {
-            visible: wsEntry.glyph !== ""
-            width: Style.bar.iconCanvas
-            height: Style.bar.iconCanvas
-            anchors.centerIn: parent
-            text: wsEntry.glyph
-            fontFamily: hud.fontFamily
-            fontSize: hud.fontSize
-            paintedSize: Style.bar.iconSize
-            color: hud.foreground
           }
         }
       }
