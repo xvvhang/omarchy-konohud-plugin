@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "konochi.konohud",
+  "name": "Konohud",
+  "version": "1.0.0",
+  "author": "alec",
+  "license": "MIT",
+  "description": "Configurable hidden-bar floating HUD for workspaces, date, weather, nightlight, silent mode, and caffeine",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Konohud",
+    "description": "Hidden-bar status HUD with selectable and reorderable modules",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "enabled": true,
+      "items": ["workspace", "date", "weather", "nightlight", "silent", "caffeine"],
+      "order": ["workspace", "date", "weather", "nightlight", "silent", "caffeine"],
+      "dateFormat": "",
+      "verticalDateFormat": ""
+    },
+    "schema": [
+      {
+        "key": "enabled",
+        "type": "boolean",
+        "label": "Show HUD when bar is hidden",
+        "defaultValue": true
+      },
+      {
+        "key": "dateFormat",
+        "type": "string",
+        "label": "Horizontal date format (empty follows omarchy.clock)",
+        "defaultValue": ""
+      },
+      {
+        "key": "verticalDateFormat",
+        "type": "string",
+        "label": "Vertical date format (empty follows omarchy.clock)",
+        "defaultValue": ""
+      }
+    ]
+  }
+}
